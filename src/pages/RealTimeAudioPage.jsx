@@ -1,16 +1,16 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, memo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Mic, Play, Loader2, ChevronRight } from 'lucide-react'
+import { Mic, Play, Loader2, ChevronRight, Zap, Sparkles } from 'lucide-react'
 import { LanguageSelect, StatusLine } from '../components/Shared'
 import { fadeUp } from '../motionVariants'
-
-const WS_BASE = 'ws://localhost:8000/api/v1'
+import { useTranslation } from '../contexts/TranslationContext'
+import { WS_BASE } from '../config'
 
 const cardGlass = `bg-[#110f1e]/80 backdrop-blur-md border border-[#2d2455]
                    rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.4)]`
 
-/* Ripple ring for mic pulse */
-function MicRipple() {
+// ── Memoized sub-components — only re-render when their own props change ─────
+const MicRipple = memo(function MicRipple() {
     return (
         <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
             {[0, 0.3, 0.6].map(delay => (
@@ -24,10 +24,9 @@ function MicRipple() {
             ))}
         </span>
     )
-}
+})
 
-/* Audio waveform (shown while loading) */
-function LoadingWave() {
+const LoadingWave = memo(function LoadingWave() {
     return (
         <div className="flex items-end gap-0.5 h-5 ml-2">
             {[0, 0.1, 0.2, 0.15, 0.05].map((d, i) => (
@@ -41,17 +40,59 @@ function LoadingWave() {
             ))}
         </div>
     )
+})
+
+// ── TTS Mode Toggle pill selector ─────────────────────────────────────────────
+const TTS_MODES = [
+    { id: 'fast', label: 'Fast', icon: Zap, hint: '⚡ VITS · ~1–3s', color: 'from-violet-600 to-purple-500' },
+    { id: 'expressive', label: 'Expressive', icon: Sparkles, hint: '🎭 Parler · ~10–30s', color: 'from-pink-500 to-rose-500' },
+]
+
+function TTSModeToggle({ value, onChange, t }) {
+    return (
+        <div className="mb-4">
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2">
+                {t('TTS Engine')}
+            </label>
+            <div className="flex gap-2">
+                {TTS_MODES.map(({ id, label, icon: Icon, hint, color }) => {
+                    const active = value === id
+                    return (
+                        <motion.button
+                            key={id}
+                            onClick={() => onChange(id)}
+                            whileHover={{ scale: 1.04 }}
+                            whileTap={{ scale: 0.94 }}
+                            className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-sm font-semibold
+                                cursor-pointer transition-all duration-200
+                                ${active
+                                    ? `bg-gradient-to-r ${color} border-transparent text-white shadow-lg`
+                                    : 'border-[#2d2455] bg-[#1a1730] text-slate-400 hover:border-violet-500/60 hover:text-slate-200'}`}
+                        >
+                            <Icon size={14} />
+                            {label}
+                            {active && (
+                                <span className="text-[10px] font-bold opacity-80 ml-0.5">{hint}</span>
+                            )}
+                        </motion.button>
+                    )
+                })}
+            </div>
+        </div>
+    )
 }
 
 export default function RealTimeAudioPage() {
+    const { t } = useTranslation()
     const [lang, setLang] = useState('Hindi')
+    const [ttsMode, setTtsMode] = useState('fast')
     const [status, setStatus] = useState({ msg: '', cls: '' })
     const [translated, setTranslated] = useState('')
     const [loading, setLoading] = useState(false)
 
     const wsRef = useRef(null); const acRef = useRef(null); const queueRef = useRef([])
     const nextRef = useRef(0); const startedRef = useRef(false); const srRef = useRef(24000)
-    const fileRef = useRef(null)
+    const fileRef = useRef(null); const wsTimeoutRef = useRef(null)
 
     const s = (msg, cls = '') => setStatus({ msg, cls })
 
@@ -81,6 +122,7 @@ export default function RealTimeAudioPage() {
     }
 
     function closeWS() {
+        clearTimeout(wsTimeoutRef.current)
         if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.close()
         wsRef.current = null; setLoading(false)
     }
@@ -94,11 +136,17 @@ export default function RealTimeAudioPage() {
         wsRef.current = new WebSocket(`${WS_BASE}/ws/translate-stream`)
         wsRef.current.binaryType = 'blob'
         wsRef.current.onopen = () => {
-            s('Sending audio…', 'busy')
-            wsRef.current.send(JSON.stringify({ target_language: lang }))
+            s(t('Sending audio…'), 'busy')
+            // Send config: target language + tts_mode (fast or expressive)
+            wsRef.current.send(JSON.stringify({ target_language: lang, tts_mode: ttsMode }))
             const reader = new FileReader()
-            reader.onload = e => wsRef.current.send(e.target.result)
-            reader.onerror = () => { s('File read error.', 'err'); closeWS() }
+            reader.onload = e => {
+                // UNIT-04: guard — WS may have closed while large file was being read
+                if (wsRef.current?.readyState === WebSocket.OPEN) {
+                    wsRef.current.send(e.target.result)
+                }
+            }
+            reader.onerror = () => { s(t('File read error.'), 'err'); closeWS() }
             reader.readAsArrayBuffer(file)
         }
         wsRef.current.onmessage = async ev => {
@@ -107,15 +155,15 @@ export default function RealTimeAudioPage() {
                     const msg = JSON.parse(ev.data)
                     if (msg.type === 'text') setTranslated(t => t ? t + '\n' + msg.text : msg.text)
                     else if (msg.type === 'sample_rate') srRef.current = msg.sample_rate
-                    else if (msg.type === 'error') { s('Error: ' + (msg.message || '?'), 'err'); closeWS() }
-                    else if (msg.type === 'end_of_stream') { s('✅ Stream complete.', 'ok'); closeWS() }
+                    else if (msg.type === 'error') { s(t('Error: ') + (msg.message || '?'), 'err'); closeWS() }
+                    else if (msg.type === 'end_of_stream') { s('✅ ' + t('Stream complete.'), 'ok'); closeWS() }
                 } else {
                     await handleAudioBlob(ev.data instanceof Blob ? ev.data : new Blob([ev.data]))
-                    s('Receiving audio chunks…', 'busy')
+                    s(t('Receiving audio chunks…'), 'busy')
                 }
             } catch (e) { console.error(e) }
         }
-        wsRef.current.onerror = () => s('WebSocket error — check console.', 'err')
+        wsRef.current.onerror = () => s(t('WebSocket error — check console.'), 'err')
         wsRef.current.onclose = () => { setLoading(false) }
     }
 
@@ -133,13 +181,16 @@ export default function RealTimeAudioPage() {
                         <Mic size={20} className="text-white" />
                     </motion.div>
                     <div>
-                        <h2 className="text-lg font-bold text-white">Real-Time Audio Translation</h2>
+                        <h2 className="text-lg font-bold text-white">{t('Real-Time Audio Translation')}</h2>
                         <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full text-white bg-gradient-to-r from-violet-600 to-purple-500">WEBSOCKET</span>
                     </div>
                 </div>
 
+                {/* TTS Engine Toggle */}
+                <TTSModeToggle value={ttsMode} onChange={setTtsMode} t={t} />
+
                 {/* File input */}
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2">Audio file (.wav)</label>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2">{t('Audio file (.wav)')}</label>
                 <motion.label
                     whileHover={{ scale: 1.01, borderColor: 'rgba(139,92,246,0.7)' }}
                     className="flex items-center gap-3 mb-4 px-4 py-3 rounded-xl border border-dashed
@@ -152,13 +203,13 @@ export default function RealTimeAudioPage() {
                     >
                         <Mic size={16} className="text-violet-400" />
                     </motion.div>
-                    <span className="text-sm text-slate-400 group-hover:text-slate-200 transition-colors">Click to select WAV file</span>
+                    <span className="text-sm text-slate-400 group-hover:text-slate-200 transition-colors">{t('Click to select WAV file')}</span>
                     <input type="file" accept=".wav,audio/wav" ref={fileRef} className="hidden" />
                 </motion.label>
 
-                <LanguageSelect id="wsLang" label="Target Language" value={lang} onChange={setLang} />
+                <LanguageSelect id="wsLang" label={t('Target Language')} value={lang} onChange={setLang} />
 
-                {/* Translate button with mic ripple */}
+                {/* Translate button */}
                 <motion.button
                     onClick={startStreaming}
                     disabled={loading}
@@ -172,33 +223,36 @@ export default function RealTimeAudioPage() {
                 >
                     {loading && <MicRipple />}
                     {loading
-                        ? <><motion.div animate={{ rotate: 360 }} transition={{ duration: 0.7, repeat: Infinity, ease: 'linear' }}><Loader2 size={16} /></motion.div> Processing…<LoadingWave /></>
-                        : <><Play size={15} /> Translate &amp; Play</>}
+                        ? <><motion.div animate={{ rotate: 360 }} transition={{ duration: 0.7, repeat: Infinity, ease: 'linear' }}><Loader2 size={16} /></motion.div> {t('Processing…')}<LoadingWave /></>
+                        : <><Play size={15} /> {t('Translate & Play')}</>}
                 </motion.button>
 
                 <StatusLine msg={status.msg} cls={status.cls} />
 
                 <hr className="border-t border-[#2d2455] my-4" />
 
+                {/* Translated text output */}
                 <label className="flex items-center gap-2 text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2">
-                    <ChevronRight size={13} className="text-violet-400" /> Translated text
+                    <ChevronRight size={13} className="text-violet-400" /> {t('Translated Text')}
                 </label>
                 <AnimatePresence mode="wait">
                     {translated ? (
-                        <motion.div
+                        <motion.textarea
                             key="output"
+                            readOnly
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0 }}
                             transition={{ duration: 0.35 }}
-                            className="w-full min-h-[80px] p-4 rounded-xl border border-violet-500/30 bg-violet-500/5
-                          text-sm leading-relaxed whitespace-pre-wrap text-slate-100"
-                        >
-                            {translated}
-                        </motion.div>
+                            value={translated}
+                            rows={5}
+                            className="w-full p-4 rounded-xl border border-violet-500/30 bg-violet-500/5
+                                text-sm leading-relaxed text-slate-100 resize-none outline-none
+                                font-[inherit] whitespace-pre-wrap"
+                        />
                     ) : (
                         <div className="w-full min-h-[80px] p-4 rounded-xl border border-[#2d2455] bg-[#1a1730] text-slate-600 text-sm italic">
-                            Translation will appear here…
+                            {t('Translation will appear here…')}
                         </div>
                     )}
                 </AnimatePresence>

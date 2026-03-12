@@ -7,10 +7,17 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies
 node_modules
+
+# Build output
 dist
 dist-ssr
 *.local
+
+# Environment variables — NEVER commit, copy .env.example instead
+.env
+.env.*
 
 # Editor directories and files
 .vscode/*
@@ -22,3 +29,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Repomix / analysis output
+repomix-output*.xml
+test_*.txt
+test_*.html
+*.zip

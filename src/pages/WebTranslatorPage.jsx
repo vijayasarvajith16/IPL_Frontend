@@ -3,24 +3,25 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Globe, ExternalLink, Info } from 'lucide-react'
 import { LanguageSelect, StatusLine } from '../components/Shared'
 import { fadeUp } from '../motionVariants'
-
-const API_BASE = 'http://localhost:8000/api/v1'
+import { useTranslation } from '../contexts/TranslationContext'
+import { API_BASE } from '../config'
 
 const cardGlass = `bg-[#110f1e]/80 backdrop-blur-md border border-[#2d2455]
                    rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.4)]`
 
 export default function WebTranslatorPage() {
+    const { t } = useTranslation()
     const [url, setUrl] = useState('')
     const [lang, setLang] = useState('Hindi')
     const [status, setStatus] = useState({ msg: '', cls: '' })
     const [focused, setFocused] = useState(false)
 
     function openProxy() {
-        if (!url.trim()) { setStatus({ msg: 'Please enter a URL.', cls: 'err' }); return }
+        if (!url.trim()) { setStatus({ msg: t('Please enter a URL.'), cls: 'err' }); return }
         const proxied = `${API_BASE}/proxy?url=${encodeURIComponent(url.trim())}&target_language=${encodeURIComponent(lang)}`
-        setStatus({ msg: `Opening proxy for → ${lang}`, cls: 'busy' })
+        setStatus({ msg: `${t('Opening proxy for')} → ${lang}`, cls: 'busy' })
         window.open(proxied, '_blank')
-        setTimeout(() => setStatus({ msg: 'Tab opened. Translation may take 30–90 sec for large pages.', cls: 'ok' }), 400)
+        setTimeout(() => setStatus({ msg: t('Tab opened. Translation may take 30–90 sec for large pages.'), cls: 'ok' }), 400)
     }
 
     return (
@@ -38,14 +39,14 @@ export default function WebTranslatorPage() {
                         <Globe size={20} className="text-white" />
                     </motion.div>
                     <div>
-                        <h2 className="text-lg font-bold text-white">Web Page Translator</h2>
+                        <h2 className="text-lg font-bold text-white">{t('Web Page Translator')}</h2>
                         <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full text-white bg-gradient-to-r from-cyan-500 to-blue-600">PROXY</span>
                     </div>
                 </div>
 
                 {/* Enhanced URL input */}
                 <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2" htmlFor="proxyUrl">
-                    URL to Translate
+                    {t('URL to Translate')}
                 </label>
                 <div className="relative mb-4 group">
                     <motion.div
@@ -62,7 +63,7 @@ export default function WebTranslatorPage() {
                        transition-all duration-300 placeholder:text-slate-600
                        focus:border-cyan-500 focus:shadow-[0_0_0_4px_rgba(6,182,212,0.12)]
                        hover:border-[#2a4060]"
-                        placeholder="https://www.example.com"
+                        placeholder={t('https://www.example.com')}
                         value={url}
                         onChange={e => setUrl(e.target.value)}
                         onFocus={() => setFocused(true)}
@@ -79,14 +80,14 @@ export default function WebTranslatorPage() {
                                 exit={{ opacity: 0, x: 8 }}
                             >
                                 <span className="text-[10px] text-cyan-400 font-bold bg-cyan-500/10 border border-cyan-500/30 px-2 py-0.5 rounded-full tracking-wider">
-                                    READY
+                                    {t('READY')}
                                 </span>
                             </motion.div>
                         )}
                     </AnimatePresence>
                 </div>
 
-                <LanguageSelect id="proxyLang" label="Target Language" value={lang} onChange={setLang} />
+                <LanguageSelect id="proxyLang" label={t('Target Language')} value={lang} onChange={setLang} />
 
                 {/* Translate button */}
                 <motion.button
@@ -98,7 +99,7 @@ export default function WebTranslatorPage() {
                      shadow-[0_4px_15px_rgba(6,182,212,0.4)]
                      transition-all duration-200 cursor-pointer border-none"
                 >
-                    <ExternalLink size={15} /> Translate Website
+                    <ExternalLink size={15} /> {t('Translate Website')}
                 </motion.button>
 
                 <StatusLine msg={status.msg} cls={status.cls} />
@@ -112,9 +113,9 @@ export default function WebTranslatorPage() {
                 >
                     <Info size={16} className="text-blue-400 shrink-0 mt-0.5" />
                     <div>
-                        <p className="text-xs font-bold text-blue-300 mb-1">How it works</p>
+                        <p className="text-xs font-bold text-blue-300 mb-1">{t('How it works')}</p>
                         <p className="text-xs text-slate-400 leading-relaxed">
-                            The translated page opens in a new tab via the Bhashini proxy server. Navigation links are automatically rewritten so you can browse the entire website in your chosen Indic language.
+                            {t('The translated page opens in a new tab via the Bhashini proxy server. Navigation links are automatically rewritten so you can browse the entire website in your chosen Indic language.')}
                         </p>
                     </div>
                 </motion.div>

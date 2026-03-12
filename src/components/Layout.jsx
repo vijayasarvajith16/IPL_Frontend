@@ -2,32 +2,41 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
     LayoutDashboard, Mic, Globe, FileText, Volume2, MessagesSquare,
-    Sun, Moon, Zap,
+    Sun, Moon, Zap, Files
 } from 'lucide-react'
 import { sidebarSlide, pageFade } from '../motionVariants'
+import { useTranslation } from '../contexts/TranslationContext'
+import { useTheme } from '../contexts/ThemeContext'
+import UITranslationSelector from './UITranslationSelector'
 
-const navItems = [
-    { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
-    { to: '/real-time-audio', icon: Mic, label: 'Real-Time Audio' },
-    { to: '/web-translator', icon: Globe, label: 'Web Translator' },
-    { to: '/text-translate', icon: FileText, label: 'Text Translate' },
-    { to: '/tts', icon: Volume2, label: 'Text to Speech' },
-    { to: '/conversation', icon: MessagesSquare, label: 'Conversation' },
-]
 
-const pageTitles = {
-    '/': 'Dashboard',
-    '/real-time-audio': 'Real-Time Audio',
-    '/web-translator': 'Web Translator',
-    '/text-translate': 'Text Translate',
-    '/tts': 'Text to Speech',
-    '/conversation': 'Conversation Mode',
-}
 
-export default function Layout({ theme, toggleTheme }) {
+export default function Layout() {
     const location = useLocation()
+    const { t } = useTranslation()
+    const { isLight, toggleTheme } = useTheme()
+
+    const pageTitles = {
+        '/': t('Dashboard'),
+        '/real-time-audio': t('Real-Time Audio'),
+        '/web-translator': t('Web Translator'),
+        '/text-translate': t('Text Translate'),
+        '/tts': t('Text to Speech'),
+        '/conversation': t('Conversation Mode'),
+        '/doc-translate': t('Document Translation'),
+    }
+
+    const navItems = [
+        { to: '/', icon: LayoutDashboard, label: t('Dashboard') },
+        { to: '/real-time-audio', icon: Mic, label: t('Real-Time Audio') },
+        { to: '/web-translator', icon: Globe, label: t('Web Translator') },
+        { to: '/text-translate', icon: FileText, label: t('Text Translate') },
+        { to: '/tts', icon: Volume2, label: t('Text to Speech') },
+        { to: '/conversation', icon: MessagesSquare, label: t('Conversation') },
+        { to: '/doc-translate', icon: Files, label: t('Doc Translate') },
+    ]
+
     const title = pageTitles[location.pathname] || 'Bhashini'
-    const isLight = theme === 'light'
 
     const sidebarBg = isLight ? 'bg-white/90 border-purple-200 backdrop-blur-md' : 'bg-[#110f1e]/90 border-[#2d2455] backdrop-blur-md'
     const topbarBg = isLight ? 'bg-white/80 border-purple-200 backdrop-blur-lg' : 'bg-[#110f1e]/80 border-[#2d2455] backdrop-blur-lg'
@@ -117,13 +126,13 @@ export default function Layout({ theme, toggleTheme }) {
                         font-semibold text-sm transition-all duration-200 cursor-pointer ${themeBtnCls}`}
                     >
                         <motion.span
-                            key={theme}
+                            key={isLight ? 'light' : 'dark'}
                             initial={{ rotate: -90, opacity: 0 }}
                             animate={{ rotate: 0, opacity: 1 }}
                             transition={{ duration: 0.25 }}
                             className="flex items-center gap-2"
                         >
-                            {isLight ? <><Moon size={15} /> Dark Mode</> : <><Sun size={15} /> Light Mode</>}
+                            {isLight ? <><Moon size={15} />{t('Dark Mode')}</> : <><Sun size={15} />{t('Light Mode')}</>}
                         </motion.span>
                     </motion.button>
                 </div>
@@ -147,12 +156,15 @@ export default function Layout({ theme, toggleTheme }) {
                     >
                         {title}
                     </motion.h1>
-                    <motion.span
-                        whileHover={{ scale: 1.05 }}
-                        className="inline-block text-[10px] font-bold px-3 py-1 rounded-full bg-gradient-to-r from-violet-600 to-purple-500 text-white tracking-wider cursor-default"
-                    >
-                        BHASHINI · AI TRANSLATION
-                    </motion.span>
+                    <div className="flex items-center gap-3">
+                        <UITranslationSelector />
+                        <motion.span
+                            whileHover={{ scale: 1.05 }}
+                            className="inline-block text-[10px] font-bold px-3 py-1 rounded-full bg-gradient-to-r from-violet-600 to-purple-500 text-white tracking-wider cursor-default"
+                        >
+                            BHASHINI · AI TRANSLATION
+                        </motion.span>
+                    </div>
                 </motion.div>
 
                 {/* Page body with AnimatePresence transition */}

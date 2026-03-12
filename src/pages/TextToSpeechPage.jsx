@@ -1,16 +1,16 @@
-import { useState } from 'react'
+import { useState, useRef, memo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Volume2, Music, Loader2, ArrowLeftRight } from 'lucide-react'
+import { Volume2, Music, Loader2, ArrowLeftRight, Zap, Sparkles } from 'lucide-react'
 import { LanguageSelect, StatusLine } from '../components/Shared'
 import { fadeUp } from '../motionVariants'
-
-const API_BASE = 'http://localhost:8000/api/v1'
+import { useTranslation } from '../contexts/TranslationContext'
+import { API_BASE } from '../config'
 
 const cardGlass = `bg-[#110f1e]/80 backdrop-blur-md border border-[#2d2455]
                    rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.4)]`
 
-/* Animated audio waveform bars */
-function AudioWaveform() {
+// ── Memoized waveform bars — static animation, never needs to re-render ────
+const AudioWaveform = memo(function AudioWaveform() {
     const heights = [8, 16, 24, 18, 30, 14, 22, 28, 12, 20]
     return (
         <div className="flex items-end gap-0.5 h-8">
@@ -25,12 +25,61 @@ function AudioWaveform() {
             ))}
         </div>
     )
+})
+
+// ── TTS Mode Toggle (shared pill design) ──────────────────────────────────────
+const TTS_MODES = [
+    { id: 'fast', label: 'Fast', icon: Zap, hint: '~1–3s', color: 'from-amber-500 to-orange-500' },
+    { id: 'expressive', label: 'Expressive', icon: Sparkles, hint: '~10–30s', color: 'from-pink-500 to-rose-500' },
+]
+
+function TTSModeToggle({ value, onChange, t }) {
+    return (
+        <div className="mb-4">
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2">
+                {t('TTS Engine')}
+            </label>
+            <div className="flex gap-2">
+                {TTS_MODES.map(({ id, label, icon: Icon, hint, color }) => {
+                    const active = value === id
+                    return (
+                        <motion.button
+                            key={id}
+                            onClick={() => onChange(id)}
+                            whileHover={{ scale: 1.04 }}
+                            whileTap={{ scale: 0.94 }}
+                            className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-sm font-semibold
+                                cursor-pointer transition-all duration-200
+                                ${active
+                                    ? `bg-gradient-to-r ${color} border-transparent text-white shadow-lg`
+                                    : 'border-[#2d2455] bg-[#1a1730] text-slate-400 hover:border-amber-500/60 hover:text-slate-200'}`}
+                        >
+                            <Icon size={14} />
+                            {label}
+                            {active && <span className="text-[10px] font-bold opacity-80">{hint}</span>}
+                        </motion.button>
+                    )
+                })}
+            </div>
+            {value === 'expressive' && (
+                <motion.p
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="text-[11px] text-rose-400/80 mt-1.5 flex items-center gap-1"
+                >
+                    <Sparkles size={10} /> {t('Parler TTS — higher quality, longer wait')} (~10–30s {t('per sentence')})
+                </motion.p>
+            )}
+        </div>
+    )
 }
 
 export default function TextToSpeechPage() {
+    const { t } = useTranslation()
     const [text, setText] = useState('')
     const [srcLang, setSrcLang] = useState('English')
     const [tgtLang, setTgtLang] = useState('Hindi')
+    const [ttsMode, setTtsMode] = useState('fast')
     const [swapDeg, setSwapDeg] = useState(0)
     const [status, setStatus] = useState({ msg: '', cls: '' })
     const [loading, setLoading] = useState(false)
@@ -38,21 +87,30 @@ export default function TextToSpeechPage() {
 
     function swapLangs() {
         setSwapDeg(d => d + 180)
-        const tmp = srcLang; setSrcLang(tgtLang); setTgtLang(tmp)
+        const tmp = srcLang
+        setSrcLang(tgtLang)
+        // Guard: English is a valid source but NOT a valid TTS target
+        setTgtLang(tmp === 'English' ? 'Hindi' : tmp)
     }
 
     async function doTTS() {
-        if (!text.trim()) { setStatus({ msg: 'Please enter text.', cls: 'err' }); return }
+        if (!text.trim()) { setStatus({ msg: t('Please enter text.'), cls: 'err' }); return }
         setLoading(true); setAudioUrl(null)
-        setStatus({ msg: '⏳ Generating audio…', cls: 'busy' })
+        const hint = ttsMode === 'expressive' ? '~10–30s' : '~1–3s'
+        setStatus({ msg: `⏳ ${t('Generating audio')} (${ttsMode}) — ${hint}…`, cls: 'busy' })
         try {
             const res = await fetch(`${API_BASE}/tts`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ text: text.trim(), source_language: srcLang, target_language: tgtLang }),
+                body: JSON.stringify({
+                    text: text.trim(),
+                    source_language: srcLang,
+                    target_language: tgtLang,
+                    tts_mode: ttsMode,   // ← sends "fast" or "expressive" to backend
+                }),
             })
             if (!res.ok) throw new Error((await res.json()).detail || res.statusText)
             setAudioUrl(URL.createObjectURL(await res.blob()))
-            setStatus({ msg: '✅ Audio ready. Press play!', cls: 'ok' })
+            setStatus({ msg: '✅ ' + t('Audio ready. Press play!'), cls: 'ok' })
         } catch (e) {
             setStatus({ msg: '❌ ' + e.message, cls: 'err' })
         } finally { setLoading(false) }
@@ -73,16 +131,19 @@ export default function TextToSpeechPage() {
                         <Volume2 size={20} className="text-white" />
                     </motion.div>
                     <div>
-                        <h2 className="text-lg font-bold text-white">Text to Speech</h2>
+                        <h2 className="text-lg font-bold text-white">{t('Text to Speech')}</h2>
                         <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full text-white bg-gradient-to-r from-amber-500 to-orange-500">INDIC TTS</span>
                     </div>
                 </div>
+
+                {/* TTS Engine Toggle */}
+                <TTSModeToggle value={ttsMode} onChange={setTtsMode} t={t} />
 
                 {/* Enhanced textarea */}
                 <div className="mb-4">
                     <div className="flex items-center justify-between mb-2">
                         <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest" htmlFor="ttsInput">
-                            Text to Speak
+                            {t('Text to Speak')}
                         </label>
                         <motion.span animate={{ color: text.length > 800 ? '#f87171' : '#6b7280' }} className="text-xs font-medium tabular-nums">
                             {text.length} / 1000
@@ -98,7 +159,7 @@ export default function TextToSpeechPage() {
                          resize-none transition-all duration-300 placeholder:text-slate-600 leading-relaxed
                          focus:border-amber-500 focus:shadow-[0_0_0_4px_rgba(245,158,11,0.12)]
                          hover:border-[#4a3500]"
-                            placeholder="Type or paste text to convert to speech… (max 1000 characters)"
+                            placeholder={t('Type or paste text to convert to speech… (max 1000 characters)')}
                             value={text}
                             onChange={e => setText(e.target.value)}
                         />
@@ -110,7 +171,7 @@ export default function TextToSpeechPage() {
                                     animate={{ opacity: 1, scale: 1 }}
                                     exit={{ opacity: 0, scale: 0.7 }}
                                 >
-                                    <span className="text-[10px] text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full font-bold">READY</span>
+                                    <span className="text-[10px] text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full font-bold">{t('READY')}</span>
                                 </motion.div>
                             )}
                         </AnimatePresence>
@@ -119,10 +180,10 @@ export default function TextToSpeechPage() {
 
                 {/* Language selectors with animated swap */}
                 <div className="flex items-end gap-2 mb-4">
-                    <LanguageSelect id="ttsSrc" label="Source Language" value={srcLang} onChange={setSrcLang} withEnglish className="flex-1 !mb-0" />
+                    <LanguageSelect id="ttsSrc" label={t('Source Language')} value={srcLang} onChange={setSrcLang} withEnglish className="flex-1 !mb-0" />
                     <motion.button
                         onClick={swapLangs}
-                        title="Swap languages"
+                        title={t('Swap languages')}
                         whileHover={{ scale: 1.15 }}
                         whileTap={{ scale: 0.88 }}
                         className="mb-4 w-10 h-10 flex items-center justify-center rounded-xl shrink-0
@@ -134,7 +195,7 @@ export default function TextToSpeechPage() {
                             <ArrowLeftRight size={16} />
                         </motion.div>
                     </motion.button>
-                    <LanguageSelect id="ttsTgt" label="Target Language" value={tgtLang} onChange={setTgtLang} withEnglish className="flex-1 !mb-0" />
+                    <LanguageSelect id="ttsTgt" label={t('Target Language')} value={tgtLang} onChange={setTgtLang} className="flex-1 !mb-0" />
                 </div>
 
                 {/* Generate button */}
@@ -150,8 +211,8 @@ export default function TextToSpeechPage() {
                      disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     {loading
-                        ? <><motion.div animate={{ rotate: 360 }} transition={{ duration: 0.7, repeat: Infinity, ease: 'linear' }}><Loader2 size={16} /></motion.div> Generating…</>
-                        : <><Music size={15} /> Generate Audio</>}
+                        ? <><motion.div animate={{ rotate: 360 }} transition={{ duration: 0.7, repeat: Infinity, ease: 'linear' }}><Loader2 size={16} /></motion.div> {t('Generating…')}</>
+                        : <><Music size={15} /> {t('Generate Audio')}</>}
                 </motion.button>
 
                 <StatusLine msg={status.msg} cls={status.cls} />
@@ -169,7 +230,7 @@ export default function TextToSpeechPage() {
                         >
                             <div className="flex items-center gap-3 mb-3">
                                 <p className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
-                                    <Volume2 size={12} /> Audio Ready
+                                    <Volume2 size={12} /> {t('Audio Ready')}
                                 </p>
                                 <AudioWaveform />
                             </div>

@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Mic, Globe, FileText, Volume2, MessagesSquare, ArrowRight } from 'lucide-react'
+import { Mic, Globe, FileText, Volume2, MessagesSquare, ArrowRight, Files } from 'lucide-react'
 import { staggerContainer, cardItem, fadeUp } from '../motionVariants'
+import { useTranslation } from '../contexts/TranslationContext'
 
 const features = [
     { to: '/real-time-audio', Icon: Mic, title: 'Real-Time Audio', badge: 'WEBSOCKET', desc: 'Upload a WAV file and get real-time translated speech streamed back via WebSocket with live audio playback.', gradient: 'from-violet-600 to-purple-500', glow: 'rgba(127,19,236,0.35)', border: 'border-violet-500/40' },
@@ -25,6 +26,16 @@ function WaveBar({ delay }) {
 
 export default function Dashboard() {
     const navigate = useNavigate()
+    const { t } = useTranslation()
+
+    const features = [
+        { to: '/real-time-audio', Icon: Mic, title: t('Real-Time Audio'), badge: 'WEBSOCKET', desc: t('Upload a WAV file and get real-time translated speech streamed back via WebSocket with live audio playback.'), gradient: 'from-violet-600 to-purple-500', glow: 'rgba(127,19,236,0.35)', border: 'border-violet-500/40' },
+        { to: '/web-translator', Icon: Globe, title: t('Web Translator'), badge: 'PROXY', desc: t('Paste any URL to load a fully translated version of the web page in your chosen Indic language.'), gradient: 'from-cyan-500 to-blue-600', glow: 'rgba(6,182,212,0.35)', border: 'border-cyan-500/40' },
+        { to: '/text-translate', Icon: FileText, title: t('Text Translate'), badge: 'REST', desc: t('Type or paste English text and get instant neural machine translation to any of 22 official Indian languages.'), gradient: 'from-emerald-500 to-teal-600', glow: 'rgba(16,185,129,0.35)', border: 'border-emerald-500/40' },
+        { to: '/tts', Icon: Volume2, title: t('Text to Speech'), badge: 'INDIC TTS', desc: t('Convert text into natural-sounding Indic speech using our neural TTS engines.'), gradient: 'from-amber-500 to-orange-500', glow: 'rgba(245,158,11,0.35)', border: 'border-amber-500/40' },
+        { to: '/conversation', Icon: MessagesSquare, title: t('Conversation'), badge: 'BIDIRECTIONAL', desc: t('Real-time bidirectional voice translation between two speakers using different Indic languages.'), gradient: 'from-pink-500 to-rose-600', glow: 'rgba(236,72,153,0.35)', border: 'border-pink-500/40' },
+        { to: '/doc-translate', Icon: Files, title: t('Doc Translate'), badge: 'PDF·DOCX·TXT', desc: t('Upload a PDF, DOCX, or TXT document and receive a fully translated version in any of 22 official Indic languages.'), gradient: 'from-blue-500 to-indigo-600', glow: 'rgba(79,70,229,0.35)', border: 'border-indigo-500/40' },
+    ]
 
     return (
         <div className="max-w-6xl mx-auto">
@@ -44,7 +55,7 @@ export default function Dashboard() {
                         transition={{ delay: 0.15, duration: 0.5 }}
                         className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-violet-300 via-purple-300 to-pink-300 bg-clip-text text-transparent mb-1"
                     >
-                        🌐 Translation Hub
+                        🌐 {t('Translation Hub')}
                     </motion.h1>
                     <motion.p
                         initial={{ opacity: 0 }}
@@ -52,7 +63,7 @@ export default function Dashboard() {
                         transition={{ delay: 0.3 }}
                         className="text-slate-400 text-sm font-medium"
                     >
-                        Real-time Speech · Web Proxy · Text Translation · Text-to-Speech · Conversation Mode
+                        {t('Real-time Speech · Web Proxy · Text Translation · Text-to-Speech · Conversation Mode')}
                     </motion.p>
                     <motion.div
                         initial={{ opacity: 0, y: 10 }}
@@ -118,7 +129,7 @@ export default function Dashboard() {
                     variants={fadeUp} initial="initial" animate="animate"
                     className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-4 flex items-center gap-2"
                 >
-                    <span className="w-4 h-0.5 bg-violet-500 rounded-full" /> Translation Modules
+                    {t('Translation Modules')}
                 </motion.h2>
                 <motion.div
                     variants={staggerContainer} initial="initial" animate="animate"
@@ -147,7 +158,7 @@ export default function Dashboard() {
                             <h3 className="font-bold text-white text-base mb-1.5">{title}</h3>
                             <p className="text-slate-400 text-sm leading-relaxed">{desc}</p>
                             <div className={`mt-4 flex items-center gap-1.5 text-sm font-bold bg-gradient-to-r ${gradient} bg-clip-text text-transparent`}>
-                                Open <motion.div whileHover={{ x: 4 }} className="inline-flex"><ArrowRight size={14} className="shrink-0 opacity-70" style={{ stroke: 'currentColor' }} /></motion.div>
+                                {t('Open')} <motion.div whileHover={{ x: 4 }} className="inline-flex"><ArrowRight size={14} className="shrink-0 opacity-70" style={{ stroke: 'currentColor' }} /></motion.div>
                             </div>
                         </motion.div>
                     ))}
@@ -160,11 +171,11 @@ export default function Dashboard() {
                 transition={{ delay: 0.3 }}
                 className="rounded-3xl overflow-hidden border border-[#2d2455] shadow-[0_8px_40px_rgba(0,0,0,0.35)]"
             >
-                <img src="/lang-mosaic.png" alt="Indian Language Mosaic" className="w-full h-48 object-cover" />
+                <img src="/lang-mosaic-new.png" alt="Indian Language Mosaic" className="w-full h-56 object-cover" />
                 <div className="bg-[#110f1e] p-5">
-                    <h3 className="font-bold text-white mb-1 text-base">22+ Official Indian Languages Supported</h3>
+                    <h3 className="font-bold text-white mb-1 text-base">{t('22+ Official Indian Languages Supported')}</h3>
                     <p className="text-slate-400 text-sm leading-relaxed">
-                        Bhashini covers all 22 languages listed in the 8th Schedule — Hindi, Tamil, Telugu, Bengali, Kannada, Malayalam, Gujarati, Odia, Punjabi, Assamese, Marathi, Urdu, Sanskrit, Nepali, Bodo, Dogri, Kashmiri, Konkani, Maithili, Manipuri, Santali, and Sindhi.
+                        {t('Bhashini covers all 22 languages listed in the 8th Schedule — Hindi, Tamil, Telugu, Bengali, Kannada, Malayalam, Gujarati, Odia, Punjabi, Assamese, Marathi, Urdu, Sanskrit, Nepali, Bodo, Dogri, Kashmiri, Konkani, Maithili, Manipuri, Santali, and Sindhi.')}
                     </p>
                 </div>
             </motion.div>

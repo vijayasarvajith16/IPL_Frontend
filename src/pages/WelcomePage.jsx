@@ -49,18 +49,21 @@ export default function WelcomePage() {
 
     useEffect(() => {
         setTimeout(() => setAnimIn(true), 100)
+        let active = true  // mount guard — prevents setState after unmount
         const interval = setInterval(() => {
             setCountdown(c => {
                 if (c <= 1) {
                     clearInterval(interval)
-                    sessionStorage.setItem('bhashini_visited', '1')
-                    navigate('/')
+                    if (active) {
+                        sessionStorage.setItem('bhashini_visited', '1')
+                        navigate('/')
+                    }
                     return 0
                 }
                 return c - 1
             })
         }, 1000)
-        return () => clearInterval(interval)
+        return () => { active = false; clearInterval(interval) }
     }, [navigate])
 
     function enter() {

@@ -37,30 +37,6 @@ export function LanguageSelect({ id, value, onChange, withEnglish = false, label
     )
 }
 
-export function TTSToggle({ mode, onChange }) {
-    return (
-        <div className="flex items-center gap-3 bg-[#1a1730] border border-[#2d2455] rounded-xl px-3 py-2 mb-4 w-fit">
-            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest whitespace-nowrap">TTS Engine</span>
-            <div className="flex gap-1">
-                {[
-                    { key: 'fast', label: '⚡ Fast' },
-                    { key: 'expressive', label: '🎭 Expressive' },
-                ].map(({ key, label }) => (
-                    <button
-                        key={key}
-                        onClick={() => onChange(key)}
-                        className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer transition-all duration-200
-              ${mode === key
-                                ? 'text-white bg-gradient-to-r from-violet-600 to-purple-500 border border-violet-500 shadow-[0_2px_10px_rgba(127,19,236,0.4)]'
-                                : 'text-slate-400 border border-transparent bg-transparent hover:text-white hover:border-[#2d2455]'}`}
-                    >
-                        {label}
-                    </button>
-                ))}
-            </div>
-        </div>
-    )
-}
 
 export function StatusLine({ msg, cls }) {
     const colorMap = {

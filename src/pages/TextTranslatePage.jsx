@@ -1,15 +1,16 @@
-import { useState } from 'react'
+import { useState, useRef, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { FileText, Languages, Loader2, ArrowLeftRight } from 'lucide-react'
 import { LanguageSelect, StatusLine } from '../components/Shared'
 import { fadeUp, hoverLift, tapPress } from '../motionVariants'
-
-const API_BASE = 'http://localhost:8000/api/v1'
+import { useTranslation } from '../contexts/TranslationContext'
+import { API_BASE } from '../config'
 
 const cardGlass = `bg-[#110f1e]/80 backdrop-blur-md border border-[#2d2455]
                    rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.4)]`
 
 export default function TextTranslatePage() {
+    const { t } = useTranslation()
     const [text, setText] = useState('')
     const [srcLang, setSrcLang] = useState('English')
     const [lang, setLang] = useState('Hindi')
@@ -23,13 +24,21 @@ export default function TextTranslatePage() {
         setSwapDeg(d => d + 180)
         setSwapping(true)
         setTimeout(() => setSwapping(false), 450)
-        const tmp = srcLang; setSrcLang(lang); setLang(tmp)
+        const tmp = srcLang
+        setSrcLang(lang)
+        // Guard: English is valid as source but NOT as translation target
+        setLang(tmp === 'English' ? 'Hindi' : tmp)
         if (output) { setText(output); setOutput('') }
     }
 
-    async function doTranslate() {
-        if (!text.trim()) { setStatus({ msg: 'Please enter some text.', cls: 'err' }); return }
-        setLoading(true); setOutput(''); setStatus({ msg: '⏳ Translating…', cls: 'busy' })
+    // ── Debounce guard — prevents double-submissions to the GPU ───────────────
+    const debounceRef = useRef(null)
+
+    const doTranslate = useCallback(async () => {
+        if (debounceRef.current) return  // block if a call is already in-flight
+        if (!text.trim()) { setStatus({ msg: t('Please enter some text.'), cls: 'err' }); return }
+        debounceRef.current = true
+        setLoading(true); setOutput(''); setStatus({ msg: '⏳ ' + t('Translating…'), cls: 'busy' })
         try {
             const res = await fetch(`${API_BASE}/translate-text`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -38,11 +47,15 @@ export default function TextTranslatePage() {
             if (!res.ok) throw new Error((await res.json()).detail || res.statusText)
             const data = await res.json()
             setOutput(data.translation)
-            setStatus({ msg: `✅ Translated to ${lang}.`, cls: 'ok' })
+            setStatus({ msg: `✅ ${t('Translated to')} ${lang}.`, cls: 'ok' })
         } catch (e) {
             setStatus({ msg: '❌ ' + e.message, cls: 'err' })
-        } finally { setLoading(false) }
-    }
+        } finally {
+            setLoading(false)
+            // Release debounce lock after 500ms to allow next submission
+            setTimeout(() => { debounceRef.current = null }, 500)
+        }
+    }, [text, srcLang, lang])
 
     return (
         <motion.div variants={fadeUp} initial="initial" animate="animate" className="max-w-2xl mx-auto">
@@ -59,7 +72,7 @@ export default function TextTranslatePage() {
                         <FileText size={20} className="text-white" />
                     </motion.div>
                     <div>
-                        <h2 className="text-lg font-bold text-white">Text Translation</h2>
+                        <h2 className="text-lg font-bold text-white">{t('Text Translation')}</h2>
                         <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full text-white bg-gradient-to-r from-emerald-500 to-teal-600">REST</span>
                     </div>
                 </div>
@@ -68,7 +81,7 @@ export default function TextTranslatePage() {
                 <div className="mb-4">
                     <div className="flex items-center justify-between mb-2">
                         <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest" htmlFor="t2tInput">
-                            English Text
+                            {t('English Text')}
                         </label>
                         <motion.span
                             animate={{ color: text.length > 800 ? '#f87171' : '#6b7280' }}
@@ -87,7 +100,7 @@ export default function TextTranslatePage() {
                          resize-none transition-all duration-300 placeholder:text-slate-600 leading-relaxed
                          focus:border-emerald-500 focus:shadow-[0_0_0_4px_rgba(16,185,129,0.12)]
                          hover:border-[#174030]"
-                            placeholder="Type or paste your English text here…"
+                            placeholder={t('Type or paste your English text here…')}
                             value={text}
                             onChange={e => setText(e.target.value)}
                         />
@@ -100,7 +113,7 @@ export default function TextTranslatePage() {
                                     exit={{ opacity: 0, scale: 0.7 }}
                                 >
                                     <span className="text-[10px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full font-bold">
-                                        READY
+                                        {t('READY')}
                                     </span>
                                 </motion.div>
                             )}
@@ -110,10 +123,10 @@ export default function TextTranslatePage() {
 
                 {/* Language row with animated swap */}
                 <div className="flex items-end gap-2 mb-4">
-                    <LanguageSelect id="t2tSrc" label="Source Language" value={srcLang} onChange={setSrcLang} withEnglish className="flex-1 !mb-0" />
+                    <LanguageSelect id="t2tSrc" label={t('Source Language')} value={srcLang} onChange={setSrcLang} withEnglish className="flex-1 !mb-0" />
                     <motion.button
                         onClick={swapLangs}
-                        title="Swap languages"
+                        title={t('Swap languages')}
                         whileHover={{ scale: 1.1 }}
                         whileTap={{ scale: 0.88 }}
                         className="mb-4 w-10 h-10 flex items-center justify-center rounded-xl shrink-0
@@ -125,7 +138,7 @@ export default function TextTranslatePage() {
                             <ArrowLeftRight size={16} />
                         </motion.div>
                     </motion.button>
-                    <LanguageSelect id="t2tLang" label="Target Language" value={lang} onChange={setLang} className="flex-1 !mb-0" />
+                    <LanguageSelect id="t2tLang" label={t('Target Language')} value={lang} onChange={setLang} className="flex-1 !mb-0" />
                 </div>
 
                 {/* Translate button */}
@@ -141,8 +154,8 @@ export default function TextTranslatePage() {
                      disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     {loading
-                        ? <><motion.div animate={{ rotate: 360 }} transition={{ duration: 0.7, repeat: Infinity, ease: 'linear' }}><Loader2 size={16} /></motion.div> Translating…</>
-                        : <><Languages size={15} /> Translate</>}
+                        ? <><motion.div animate={{ rotate: 360 }} transition={{ duration: 0.7, repeat: Infinity, ease: 'linear' }}><Loader2 size={16} /></motion.div> {t('Translating…')}</>
+                        : <><Languages size={15} /> {t('Translate')}</>}
                 </motion.button>
 
                 <StatusLine msg={status.msg} cls={status.cls} />
@@ -150,7 +163,7 @@ export default function TextTranslatePage() {
                 {/* Output box with fade-in */}
                 <div className="mt-5">
                     <hr className="border-t border-[#2d2455] mb-4" />
-                    <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2">Translation output</label>
+                    <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-2">{t('Translation output')}</label>
                     <AnimatePresence mode="wait">
                         {output ? (
                             <motion.div
@@ -171,7 +184,7 @@ export default function TextTranslatePage() {
                                 className="w-full min-h-[80px] p-4 rounded-xl border border-[#2d2455] bg-[#1a1730]
                             text-sm leading-relaxed text-slate-600 italic"
                             >
-                                Translation will appear here…
+                                {t('Translation will appear here…')}
                             </motion.div>
                         )}
                     </AnimatePresence>

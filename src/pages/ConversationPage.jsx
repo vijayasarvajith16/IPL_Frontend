@@ -1,16 +1,17 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, memo, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { MessagesSquare, Mic, MicOff, ArrowLeftRight } from 'lucide-react'
+import { MessagesSquare, Mic, MicOff, ArrowLeftRight, Zap, Sparkles } from 'lucide-react'
 import { StatusLine } from '../components/Shared'
 import { fadeUp, staggerContainer, cardItem } from '../motionVariants'
+import { useTranslation } from '../contexts/TranslationContext'
+import { WS_BASE } from '../config'
 
-const WS_BASE = 'ws://localhost:8000/api/v1'
 const LANGS = ['Tamil', 'Hindi', 'Telugu', 'Bengali', 'Malayalam', 'Marathi', 'Kannada', 'Punjabi', 'Assamese', 'Gujarati', 'Odia', 'Urdu', 'Sanskrit', 'Nepali', 'Bodo', 'Dogri', 'Kashmiri', 'Konkani', 'Maithili', 'Manipuri', 'Santali', 'Sindhi']
 
 const cardGlass = `bg-[#110f1e]/80 backdrop-blur-md border border-[#2d2455] rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.4)]`
 
-/* Mic ripple rings shown while recording */
-function MicRipple({ color }) {
+// ── Memoized mic ripple — only mounts once, never re-renders ──────────────────
+const MicRipple = memo(function MicRipple({ color }) {
     return (
         <>
             {[0, 0.28, 0.56].map(delay => (
@@ -24,9 +25,126 @@ function MicRipple({ color }) {
             ))}
         </>
     )
+})
+
+// ── TTS Mode Toggle pill selector ─────────────────────────────────────────────
+const TTS_MODES = [
+    { id: 'fast', label: 'Fast', icon: Zap, hint: '⚡ VITS · ~1–3s', color: 'from-pink-500 to-rose-600' },
+    { id: 'expressive', label: 'Expressive', icon: Sparkles, hint: '🎭 Parler · ~10–30s', color: 'from-violet-600 to-purple-500' },
+]
+
+function TTSModeToggle({ value, onChange, t }) {
+    return (
+        <div className="mb-4 text-center pb-2 border-b border-[#2d2455]/40">
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">
+                {t('TTS Engine (Applies to both speakers)')}
+            </label>
+            <div className="flex justify-center gap-2">
+                {TTS_MODES.map(({ id, label, icon: Icon, hint, color }) => {
+                    const active = value === id
+                    return (
+                        <motion.button
+                            key={id}
+                            onClick={() => onChange(id)}
+                            whileHover={{ scale: 1.04 }}
+                            whileTap={{ scale: 0.94 }}
+                            className={`flex items-center gap-2 px-4 py-1.5 rounded-full border text-xs font-bold
+                                cursor-pointer transition-all duration-200
+                                ${active
+                                    ? `bg-gradient-to-r ${color} border-transparent text-white shadow-lg`
+                                    : 'border-[#2d2455] bg-[#1a1730] text-slate-400 hover:border-pink-500/60 hover:text-slate-200'}`}
+                        >
+                            <Icon size={12} />
+                            {label}
+                            {active && <span className="text-[10px] opacity-80 whitespace-nowrap ml-1">{hint}</span>}
+                        </motion.button>
+                    )
+                })}
+            </div>
+        </div>
+    )
 }
 
+// ── SpeakerPanel extracted as a top-level memoized component ──────────────────
+// Previously defined INSIDE ConversationPage, which caused React to unmount and
+// remount it on every parent state change. Extracting it here fixes that bug
+// and prevents unnecessary re-renders of the chat bubbles and mic button.
+const SpeakerPanel = memo(function SpeakerPanel({ id, lang, setLang, chat, gradient, accentBorder, rippleColor, isRec, onMouseDown, onMouseUp, t }) {
+    return (
+        <motion.div
+            variants={cardItem}
+            className={`flex flex-col rounded-2xl border-2 ${accentBorder} bg-[#1a1730]/60 backdrop-blur-sm p-5`}
+        >
+            {/* Speaker header */}
+            <div className="flex items-center gap-2 mb-3">
+                <motion.div
+                    className={`w-3 h-3 rounded-full bg-gradient-to-br ${gradient}`}
+                    animate={isRec ? { scale: [1, 1.4, 1] } : { scale: 1 }}
+                    transition={{ duration: 0.8, repeat: isRec ? Infinity : 0 }}
+                />
+                <span className="font-bold text-sm text-white">{t('Speaker')} {id}</span>
+            </div>
+
+            {/* Language select */}
+            <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-1.5">{t('Language')}</label>
+            <select
+                className="w-full px-4 py-2.5 rounded-xl border border-[#2d2455] bg-[#1a1730]
+                 text-slate-100 text-sm outline-none mb-3 cursor-pointer appearance-none
+                 transition-all duration-200 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/30"
+                value={lang}
+                onChange={e => setLang(e.target.value)}
+            >
+                {LANGS.map(l => <option key={l} value={l}>{l}</option>)}
+            </select>
+
+            {/* Chat bubbles */}
+            <div className="flex-1 min-h-[180px] max-h-[260px] overflow-y-auto bg-[#07050f]/60 rounded-xl p-3 mb-3 flex flex-col gap-2">
+                {chat.length === 0 && (
+                    <p className="text-xs text-slate-600 italic m-auto">{t('No messages yet…')}</p>
+                )}
+                <AnimatePresence>
+                    {chat.map(b => (
+                        <motion.div
+                            key={b.id}
+                            initial={{ opacity: 0, x: b.type === 'original' ? -16 : 16, scale: 0.92 }}
+                            animate={{ opacity: 1, x: 0, scale: 1 }}
+                            transition={{ duration: 0.28, ease: 'easeOut' }}
+                            className={`px-3 py-2 rounded-xl text-xs leading-relaxed max-w-[90%] break-words
+              ${b.type === 'original'
+                                    ? `bg-gradient-to-r ${gradient} bg-opacity-20 text-white self-start border border-white/10`
+                                    : 'bg-indigo-500/10 text-indigo-200 self-end border border-indigo-500/20'}`}
+                        >
+                            {b.text}
+                        </motion.div>
+                    ))}
+                </AnimatePresence>
+            </div>
+
+            {/* Mic button */}
+            <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.95 }}
+                className={`relative w-full rounded-xl py-3 flex items-center justify-center gap-2 font-bold text-sm
+                  transition-all duration-150 cursor-pointer border-2 select-none overflow-hidden
+                  ${isRec
+                        ? 'border-red-500 bg-red-500/10 text-red-400'
+                        : 'border-[#2d2455] bg-[#07050f] text-slate-400 hover:border-violet-500 hover:text-white'}`}
+                onMouseDown={onMouseDown}
+                onMouseUp={onMouseUp}
+                onTouchStart={e => { e.preventDefault(); onMouseDown() }}
+                onTouchEnd={e => { e.preventDefault(); onMouseUp() }}
+            >
+                {isRec && <MicRipple color={rippleColor} />}
+                {isRec
+                    ? <><motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ duration: 0.6, repeat: Infinity }}><MicOff size={15} /></motion.div> {t('Recording…')}</>
+                    : <><Mic size={15} /> {t('Hold to Speak')}</>}
+            </motion.button>
+        </motion.div>
+    )
+})
+
 export default function ConversationPage() {
+    const { t } = useTranslation()
     const [langA, setLangA] = useState('Tamil')
     const [langB, setLangB] = useState('Hindi')
     const [swapDeg, setSwapDeg] = useState(0)
@@ -34,16 +152,23 @@ export default function ConversationPage() {
     const [chatB, setChatB] = useState([])
     const [status, setStatus] = useState({ msg: '', cls: '' })
     const [recSpeaker, setRecSpeaker] = useState(null)
+    const [ttsMode, setTtsMode] = useState('fast')
 
     const wsRef = useRef(null); const mediaRef = useRef(null); const chunksRef = useRef([])
     const acRef = useRef(null); const audioQRef = useRef([]); const nextRef = useRef(0)
     const playedRef = useRef(false); const srRef = useRef(24000)
+    // ── WebSocket timeout — clears UI if server takes > 60 s on a turn ─────────
+    const wsTimeoutRef = useRef(null)
 
     const s = (msg, cls = '') => setStatus({ msg, cls })
 
     function ensureAC() {
-        if (!acRef.current) acRef.current = new (window.AudioContext || window.webkitAudioContext)()
-        else if (acRef.current.state === 'suspended') acRef.current.resume()
+        try {
+            if (!acRef.current) acRef.current = new (window.AudioContext || window.webkitAudioContext)()
+            else if (acRef.current.state === 'suspended') acRef.current.resume()
+        } catch (e) {
+            s('❌ ' + t('Audio playback unavailable:') + ' ' + e.message, 'err')
+        }
     }
 
     function processAudioQueue() {
@@ -70,25 +195,37 @@ export default function ConversationPage() {
         return new Promise((resolve, reject) => {
             wsRef.current = new WebSocket(`${WS_BASE}/ws/conversation`)
             wsRef.current.binaryType = 'blob'
-            wsRef.current.onopen = () => { wsRef.current.send(JSON.stringify({ lang_a: langA, lang_b: langB })) }
+            wsRef.current.onopen = () => { wsRef.current.send(JSON.stringify({ lang_a: langA, lang_b: langB, tts_mode: ttsMode })) }
             wsRef.current.onmessage = async ev => {
                 try {
                     if (typeof ev.data === 'string') {
                         const msg = JSON.parse(ev.data)
-                        if (msg.type === 'ready') { s('✅ Connected — hold a mic button to speak.', 'ok'); resolve() }
+                        if (msg.type === 'ready') { s('✅ ' + t('Connected — hold a mic button to speak.'), 'ok'); resolve() }
                         else if (msg.type === 'sample_rate') srRef.current = msg.sample_rate
                         else if (msg.type === 'text') {
-                            if (msg.speaker === 'A') { setChatA(p => [...p, { text: msg.original, type: 'original' }]); setChatB(p => [...p, { text: msg.translation, type: 'translated' }]) }
-                            else { setChatB(p => [...p, { text: msg.original, type: 'original' }]); setChatA(p => [...p, { text: msg.translation, type: 'translated' }]) }
-                            s('🔊 Playing translated audio…', 'busy'); playedRef.current = false; audioQRef.current = []
+                            const id = () => Date.now() + Math.random()
+                            if (msg.speaker === 'A') {
+                                setChatA(p => [...p, { id: id(), text: msg.original, type: 'original' }])
+                                setChatB(p => [...p, { id: id(), text: msg.translation, type: 'translated' }])
+                            } else {
+                                setChatB(p => [...p, { id: id(), text: msg.original, type: 'original' }])
+                                setChatA(p => [...p, { id: id(), text: msg.translation, type: 'translated' }])
+                            }
+                            s('🔊 ' + t('Playing translated audio…'), 'busy'); playedRef.current = false; audioQRef.current = []
                         }
-                        else if (msg.type === 'end_of_turn') s('✅ Ready for next turn.', 'ok')
-                        else if (msg.type === 'error') s('❌ ' + (msg.message || '?'), 'err')
+                        else if (msg.type === 'end_of_turn') {
+                            clearTimeout(wsTimeoutRef.current)
+                            s('✅ ' + t('Ready for next turn.'), 'ok')
+                        }
+                        else if (msg.type === 'error') {
+                            clearTimeout(wsTimeoutRef.current)
+                            s('❌ ' + (msg.message || '?'), 'err')
+                        }
                     } else { await handleConvoAudio(ev.data) }
                 } catch (e) { console.error(e) }
             }
-            wsRef.current.onerror = () => { s('WebSocket error.', 'err'); reject() }
-            wsRef.current.onclose = () => { wsRef.current = null; s('Disconnected. Press a mic button to reconnect.', '') }
+            wsRef.current.onerror = () => { clearTimeout(wsTimeoutRef.current); s(t('WebSocket error.'), 'err'); reject(new Error('WebSocket connection failed')) }
+            wsRef.current.onclose = () => { wsRef.current = null; s(t('Disconnected. Press a mic button to reconnect.'), '') }
         })
     }
 
@@ -111,8 +248,8 @@ export default function ConversationPage() {
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
             mediaRef.current = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' })
             mediaRef.current.ondataavailable = e => { if (e.data.size > 0) chunksRef.current.push(e.data) }
-            mediaRef.current.start(); s(`🎤 Recording Speaker ${speaker}…`, 'busy')
-        } catch (e) { s('❌ Mic error: ' + e.message, 'err'); setRecSpeaker(null) }
+            mediaRef.current.start(); s(`🎤 ${t('Recording')} ${t('Speaker')} ${speaker}…`, 'busy')
+        } catch (e) { s('❌ ' + t('Mic error:') + ' ' + (e?.message || t('Connection failed')), 'err'); setRecSpeaker(null) }
     }
 
     async function stopRec(speaker) {
@@ -125,7 +262,11 @@ export default function ConversationPage() {
             const audioBuf = await audioCtx.decodeAudioData(arrayBuf)
             const wavBlob = audioBufferToWav(audioBuf)
             if (wsRef.current?.readyState === WebSocket.OPEN) {
-                s(`⏳ Processing Speaker ${speaker}…`, 'busy')
+                s(`⏳ ${t('Processing')} ${t('Speaker')} ${speaker}…`, 'busy')
+                // Start 60s timeout — clears if server stalls
+                wsTimeoutRef.current = setTimeout(() => {
+                    s('⏰ ' + t('Server timeout — took too long. Try again.'), 'err')
+                }, 60000)
                 wsRef.current.send(JSON.stringify({ speaker, source_language: speaker === 'A' ? langA : langB, target_language: speaker === 'A' ? langB : langA }))
                 wsRef.current.send(wavBlob)
             }
@@ -134,85 +275,15 @@ export default function ConversationPage() {
         mediaRef.current.stop()
     }
 
+    // ── useCallback — stable function refs so SpeakerPanel doesn't re-render ──
+    const startRecA = useCallback(() => startRec('A'), [langA, langB])
+    const stopRecA = useCallback(() => stopRec('A'), [langA, langB])
+    const startRecB = useCallback(() => startRec('B'), [langA, langB])
+    const stopRecB = useCallback(() => stopRec('B'), [langA, langB])
+
     function swapSpeakers() {
         setSwapDeg(d => d + 180)
         const tmp = langA; setLangA(langB); setLangB(tmp)
-    }
-
-    /* Speaker panel component */
-    const SpeakerPanel = ({ id, lang, setLang, chat, gradient, accentBorder, rippleColor }) => {
-        const isRec = recSpeaker === id
-        return (
-            <motion.div
-                variants={cardItem}
-                className={`flex flex-col rounded-2xl border-2 ${accentBorder} bg-[#1a1730]/60 backdrop-blur-sm p-5`}
-            >
-                {/* Speaker header */}
-                <div className="flex items-center gap-2 mb-3">
-                    <motion.div
-                        className={`w-3 h-3 rounded-full bg-gradient-to-br ${gradient}`}
-                        animate={isRec ? { scale: [1, 1.4, 1] } : { scale: 1 }}
-                        transition={{ duration: 0.8, repeat: isRec ? Infinity : 0 }}
-                    />
-                    <span className="font-bold text-sm text-white">Speaker {id}</span>
-                </div>
-
-                {/* Language select */}
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-widest mb-1.5">Language</label>
-                <select
-                    className="w-full px-4 py-2.5 rounded-xl border border-[#2d2455] bg-[#1a1730]
-                     text-slate-100 text-sm outline-none mb-3 cursor-pointer appearance-none
-                     transition-all duration-200 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/30"
-                    value={lang}
-                    onChange={e => setLang(e.target.value)}
-                >
-                    {LANGS.map(l => <option key={l} value={l}>{l}</option>)}
-                </select>
-
-                {/* Chat bubbles with AnimatePresence */}
-                <div className="flex-1 min-h-[180px] max-h-[260px] overflow-y-auto bg-[#07050f]/60 rounded-xl p-3 mb-3 flex flex-col gap-2">
-                    {chat.length === 0 && (
-                        <p className="text-xs text-slate-600 italic m-auto">No messages yet…</p>
-                    )}
-                    <AnimatePresence>
-                        {chat.map((b, i) => (
-                            <motion.div
-                                key={i}
-                                initial={{ opacity: 0, x: b.type === 'original' ? -16 : 16, scale: 0.92 }}
-                                animate={{ opacity: 1, x: 0, scale: 1 }}
-                                transition={{ duration: 0.28, ease: 'easeOut' }}
-                                className={`px-3 py-2 rounded-xl text-xs leading-relaxed max-w-[90%] break-words
-                  ${b.type === 'original'
-                                        ? `bg-gradient-to-r ${gradient} bg-opacity-20 text-white self-start border border-white/10`
-                                        : 'bg-indigo-500/10 text-indigo-200 self-end border border-indigo-500/20'}`}
-                            >
-                                {b.text}
-                            </motion.div>
-                        ))}
-                    </AnimatePresence>
-                </div>
-
-                {/* Mic button with ripple */}
-                <motion.button
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.95 }}
-                    className={`relative w-full rounded-xl py-3 flex items-center justify-center gap-2 font-bold text-sm
-                      transition-all duration-150 cursor-pointer border-2 select-none overflow-hidden
-                      ${isRec
-                            ? 'border-red-500 bg-red-500/10 text-red-400'
-                            : 'border-[#2d2455] bg-[#07050f] text-slate-400 hover:border-violet-500 hover:text-white'}`}
-                    onMouseDown={() => startRec(id)}
-                    onMouseUp={() => stopRec(id)}
-                    onTouchStart={e => { e.preventDefault(); startRec(id) }}
-                    onTouchEnd={e => { e.preventDefault(); stopRec(id) }}
-                >
-                    {isRec && <MicRipple color={rippleColor} />}
-                    {isRec
-                        ? <><motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ duration: 0.6, repeat: Infinity }}><MicOff size={15} /></motion.div> Recording…</>
-                        : <><Mic size={15} /> Hold to Speak</>}
-                </motion.button>
-            </motion.div>
-        )
     }
 
     return (
@@ -229,10 +300,12 @@ export default function ConversationPage() {
                         <MessagesSquare size={20} className="text-white" />
                     </motion.div>
                     <div>
-                        <h2 className="text-lg font-bold text-white">Conversation Mode</h2>
+                        <h2 className="text-lg font-bold text-white">{t('Conversation Mode')}</h2>
                         <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full text-white bg-gradient-to-r from-pink-500 to-rose-600">BIDIRECTIONAL</span>
                     </div>
                 </div>
+
+                <TTSModeToggle value={ttsMode} onChange={setTtsMode} t={t} />
 
                 {/* Speaker panels + floating swap */}
                 <div className="relative">
@@ -247,12 +320,20 @@ export default function ConversationPage() {
                             gradient="from-violet-600 to-purple-500"
                             accentBorder="border-violet-500/40"
                             rippleColor="rgba(139,92,246,0.6)"
+                            isRec={recSpeaker === 'A'}
+                            onMouseDown={startRecA}
+                            onMouseUp={stopRecA}
+                            t={t}
                         />
                         <SpeakerPanel
                             id="B" lang={langB} setLang={setLangB} chat={chatB}
                             gradient="from-cyan-500 to-blue-600"
                             accentBorder="border-cyan-500/40"
                             rippleColor="rgba(6,182,212,0.6)"
+                            isRec={recSpeaker === 'B'}
+                            onMouseDown={startRecB}
+                            onMouseUp={stopRecB}
+                            t={t}
                         />
                     </motion.div>
 
@@ -260,7 +341,7 @@ export default function ConversationPage() {
                     <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 hidden md:flex">
                         <motion.button
                             onClick={swapSpeakers}
-                            title="Swap speaker languages"
+                            title={t('Swap speaker languages')}
                             whileHover={{ scale: 1.2 }}
                             whileTap={{ scale: 0.85 }}
                             className="w-9 h-9 flex items-center justify-center rounded-full
