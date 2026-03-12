@@ -1,0 +1,199 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ════════════════════════════════════════════
+   BASE
+════════════════════════════════════════════ */
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-family: 'Poppins', system-ui, sans-serif;
+  }
+
+  /* DARK (default) */
+  body {
+    background-color: #07050f;
+    color: #e2e8f0;
+    min-height: 100vh;
+  }
+
+  /* LIGHT overrides */
+  /* Hero badge pills — always white text (dark overlay behind them in both themes) */
+  .hero-badge {
+    color: #ffffff;
+  }
+
+  html.light .hero-badge {
+    color: #ffffff !important;
+    background-color: rgba(255, 255, 255, 0.15) !important;
+    border-color: rgba(255, 255, 255, 0.3) !important;
+  }
+
+  html.light body {
+    background-color: #f0eeff;
+    color: #1e1b2e;
+  }
+
+  /* ── Scrollbar ─────────────────── */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #110f1e;
+  }
+
+  html.light ::-webkit-scrollbar-track {
+    background: #e8e3ff;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #2d2455;
+    border-radius: 99px;
+  }
+
+  html.light ::-webkit-scrollbar-thumb {
+    background: #a78bfa;
+  }
+
+  audio {
+    width: 100%;
+    margin-top: 0.75rem;
+    border-radius: 0.75rem;
+  }
+}
+
+/* ════════════════════════════════════════════
+   GLOBAL LIGHT-MODE COLOUR OVERRIDES
+   Override all hardcoded dark hex values used
+   throughout page components
+════════════════════════════════════════════ */
+
+/* Cards (bg-[#110f1e], card class, bg-[#1a1730]) */
+html.light [class*="bg-[#110f1e]"],
+html.light [class*="bg-[#1a1730]"],
+html.light [class*="bg-[#221e3a]"],
+html.light [class*="bg-[#0b1829]"],
+html.light [class*="bg-[#0d1f35]"],
+html.light [class*="bg-[#07050f]"],
+html.light [class*="bg-[#0d1526]"] {
+  background-color: #ffffff !important;
+}
+
+/* Dark navy borders */
+html.light [class*="border-[#2d2455]"] {
+  border-color: #d8d0f7 !important;
+}
+
+html.light [class*="border-[#1e3050]"] {
+  border-color: #c5d8f0 !important;
+}
+
+/* Input & textarea tinted backgrounds */
+html.light [class*="bg-[#071a12]"],
+html.light [class*="bg-[#081f14]"] {
+  background-color: #f0fff8 !important;
+}
+
+html.light [class*="border-[#0e3020]"],
+html.light [class*="border-[#174030]"] {
+  border-color: #6ee7b7 !important;
+}
+
+html.light [class*="bg-[#1a1100]"],
+html.light [class*="bg-[#1e1500]"] {
+  background-color: #fffbeb !important;
+}
+
+html.light [class*="border-[#3a2800]"],
+html.light [class*="border-[#4a3500]"] {
+  border-color: #fcd34d !important;
+}
+
+/* Conversation speaker panels */
+html.light [class*="bg-[#1a1730]"][class*="rounded-2xl"] {
+  background-color: #faf9ff !important;
+}
+
+/* Text colours for pages */
+html.light [class*="text-slate-100"],
+html.light [class*="text-slate-200"],
+html.light [class*="text-white"] {
+  color: #1e1b2e;
+}
+
+html.light [class*="text-slate-300"] {
+  color: #3b3660;
+}
+
+html.light [class*="text-slate-400"] {
+  color: #6b6896;
+}
+
+html.light [class*="text-slate-500"] {
+  color: #9896b8;
+}
+
+html.light [class*="text-slate-600"] {
+  color: #b0aed0;
+}
+
+/* Select & inputs inside pages */
+html.light select,
+html.light input[type="url"],
+html.light input[type="text"],
+html.light textarea {
+  color: #1e1b2e !important;
+  background-color: #ffffff !important;
+  border-color: #d8d0f7 !important;
+}
+
+html.light select option {
+  background-color: #ffffff;
+  color: #1e1b2e;
+}
+
+/* Output box */
+html.light [class*="bg-[#1a1730]"][class*="text-slate-200"] {
+  background-color: #f5f3ff !important;
+  color: #1e1b2e !important;
+  border-color: #d8d0f7 !important;
+}
+
+/* Real-time audio file drop area */
+html.light [class*="bg-[#1a1730]"][class*="border-dashed"] {
+  background-color: #f5f3ff !important;
+  border-color: #a78bfa !important;
+}
+
+/* TTS toggle pill container */
+html.light [class*="bg-[#1a1730]"][class*="border-[#2d2455]"] {
+  background-color: #f5f3ff !important;
+  border-color: #c4b5fd !important;
+}
+
+/* Topbar & sidebar overrides handled in Layout via JS */
+
+/* Mic recording animation */
+@keyframes pulse-red {
+
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4);
+  }
+
+  50% {
+    box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+  }
+}
+
+.mic-recording {
+  animation: pulse-red 1.5s ease-in-out infinite;
+}
